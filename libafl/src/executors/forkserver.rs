@@ -43,6 +43,7 @@ use crate::{
     inputs::{HasTargetBytes, Input, UsesInput},
     mutators::Tokens,
     observers::{MapObserver, Observer, ObserversTuple, UsesObservers},
+    prelude::{StdErrObserver, StdOutObserver},
     state::{HasExecutions, State, UsesState},
     Error,
 };
@@ -537,6 +538,8 @@ where
     asan_obs: Handle<AsanBacktraceObserver>,
     timeout: TimeSpec,
     crash_exitcode: Option<i8>,
+    stdout_obs: Option<Handle<StdOutObserver>>,
+    stderr_obs: Option<Handle<StdErrObserver>>,
 }
 
 impl<OT, S, SP> Debug for ForkserverExecutor<OT, S, SP>
@@ -625,6 +628,8 @@ pub struct ForkserverExecutorBuilder<'a, SP> {
     #[cfg(feature = "regex")]
     asan_obs: Option<Handle<AsanBacktraceObserver>>,
     crash_exitcode: Option<i8>,
+    stdout_obs: Option<Handle<StdOutObserver>>,
+    stderr_obs: Option<Handle<StdErrObserver>>,
 }
 
 impl<'a, SP> ForkserverExecutorBuilder<'a, SP> {
@@ -689,6 +694,8 @@ impl<'a, SP> ForkserverExecutorBuilder<'a, SP> {
                 .clone()
                 .unwrap_or(AsanBacktraceObserver::default().handle()),
             crash_exitcode: self.crash_exitcode,
+            stdout_obs: self.stdout_obs.clone(),
+            stderr_obs: self.stderr_obs.clone(),
         })
     }
 
@@ -753,6 +760,8 @@ impl<'a, SP> ForkserverExecutorBuilder<'a, SP> {
                 .clone()
                 .unwrap_or(AsanBacktraceObserver::default().handle()),
             crash_exitcode: self.crash_exitcode,
+            stdout_obs: self.stdout_obs.clone(),
+            stderr_obs: self.stderr_obs.clone(),
         })
     }
 
@@ -804,11 +813,15 @@ impl<'a, SP> ForkserverExecutorBuilder<'a, SP> {
             }
         };
 
-        let (rlen, version_status) = forkserver.read_st()?; // Initial handshake, read 4-bytes hello message from the forkserver.
-
-        if rlen != 4 {
+        let version_status =
+            forkserver.read_st_timed(&TimeSpec::from_duration(Duration::from_secs(5)))?; // Initial handshake, read 4-bytes hello message from the forkserver.
+        let Some(version_status) = version_status else {
             return Err(Error::unknown("Failed to start a forkserver".to_string()));
-        }
+        };
+
+        // if rlen != 4 {
+        //     return Err(Error::unknown("Failed to start a forkserver".to_string()));
+        // }
 
         if (version_status & FS_NEW_ERROR) == FS_NEW_ERROR {
             report_error_and_exit(version_status & 0x0000ffff)?;
@@ -1140,6 +1153,20 @@ impl<'a, SP> ForkserverExecutorBuilder<'a, SP> {
         self.kill_signal = Some(kill_signal);
         self
     }
+
+    /// Sets the stdout observer
+    #[must_use]
+    pub fn stdout_observer(mut self, stdout: Handle<StdOutObserver>) -> Self {
+        self.stdout_obs = Some(stdout);
+        self
+    }
+
+    /// Sets the stderr observer
+    #[must_use]
+    pub fn stderr_observer(mut self, stderr: Handle<StdErrObserver>) -> Self {
+        self.stderr_obs = Some(stderr);
+        self
+    }
 }
 
 impl<'a> ForkserverExecutorBuilder<'a, UnixShMemProvider> {
@@ -1170,6 +1197,8 @@ impl<'a> ForkserverExecutorBuilder<'a, UnixShMemProvider> {
             timeout: None,
             asan_obs: None,
             crash_exitcode: None,
+            stdout_obs: None,
+            stderr_obs: None,
         }
     }
 
@@ -1193,10 +1222,12 @@ impl<'a> ForkserverExecutorBuilder<'a, UnixShMemProvider> {
             map_size: self.map_size,
             max_input_size: MAX_INPUT_SIZE_DEFAULT,
             min_input_size: MIN_INPUT_SIZE_DEFAULT,
-            kill_signal: None,
-            timeout: None,
-            asan_obs: None,
-            crash_exitcode: None,
+            kill_signal: self.kill_signal,
+            timeout: self.timeout,
+            asan_obs: self.asan_obs,
+            crash_exitcode: self.crash_exitcode,
+            stdout_obs: self.stdout_obs,
+            stderr_obs: self.stderr_obs,
         }
     }
 }
