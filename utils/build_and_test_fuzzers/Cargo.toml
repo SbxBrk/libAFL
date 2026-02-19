@@ -10,5 +10,5 @@ keywords = ["ci"]
 categories = ["development-tools::testing"]
 
 [dependencies]
-cargo_toml = "0.20"
+cargo_toml = "0.22"
 walkdir = "2"
