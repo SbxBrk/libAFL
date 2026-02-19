@@ -63,7 +63,7 @@ libafl_targets = { path = "../libafl_targets", version = "0.13.2" }
 # Document all features of this crate (for `cargo doc`)
 document-features = { version = "0.2", optional = true }
 
-typed-builder = "0.18"                       # Implement the builder pattern at compiletime
+typed-builder = "0.23"                       # Implement the builder pattern at compiletime
 pyo3 = { version = "0.22", optional = true }
 log = "0.4.20"
 
